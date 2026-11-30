@@ -79,4 +79,4 @@ ggplot(df_plot, aes(x = g, y = "", fill = soort, group = volgorde)) +
         legend.position    = "bottom",
         legend.text        = element_text(size = 10))
 
-ggsave("vis_NL_productie_vs_consumptie.png", width = 10, height = 6.5, dpi = 300)
+ggsave(file.path(datadir, "vis_NL_productie_vs_consumptie.png"), width = 10, height = 6.5, dpi = 300)

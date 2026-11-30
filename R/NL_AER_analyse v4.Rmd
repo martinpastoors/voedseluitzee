@@ -315,7 +315,7 @@ divisie_kleuren <- c(
   "7.d — Oostelijk Kanaal"     = "#8172B2"
 )
 
-# Overzicht 3: NL-aanvoer, Noordzee(+7d), uitgesplitst per ICES-divisie
+# Overzicht 3: NL-aanvoer, Noordzee(+kanaal), uitgesplitst per ICES-divisie
 aer_nl_ns_divisie <- aer_landings_nl |>
   filter(sub_reg %in% north_sea_divisions) |>
   mutate(divisie = recode(sub_reg, !!!divisie_labels)) |>
@@ -328,7 +328,7 @@ aer_nl_ns_divisie <- aer_landings_nl |>
   complete(year, divisie, fill = list(live_weight_t = 0, value_euro = 0)) |>
   mutate(divisie = factor(divisie, levels = unname(divisie_labels)))
 
-# Overzicht 4: NL-aanvoer, Noordzee(+7d), per divisie ÉN per soort
+# Overzicht 4: NL-aanvoer, Noordzee(+kanaal), per divisie ÉN per soort
 # (basis voor de 4-panelen-per-divisie figuren 3.4/3.5)
 aer_nl_ns_divisie_soort <- aer_landings_nl |>
   filter(sub_reg %in% north_sea_divisions) |>
@@ -1276,22 +1276,66 @@ aer_nl_ns |>
 combi_4paneel(
   aer_nl_ns,
   rank_by       = "value_euro",
-  titel_gewicht = "NL vangsten per soort — Noordzee + 7d",
-  titel_waarde  = "NL aanvoerwaarde per soort — Noordzee + 7d"
+  titel_gewicht = "NL vangsten per soort — Noordzee + kanaal",
+  titel_waarde  = "NL aanvoerwaarde per soort — Noordzee + kanaal"
 )
+
+# aer_nl_ns %>% 
+#   group_by(species_code, year) %>% 
+#   summarise(value_euro = sum(value_euro, na.rm=TRUE)) %>% 
+#   group_by(year) %>% 
+#   mutate(perc = value_euro/sum(value_euro)) %>% 
+#   filter(species_code=="SOL") %>% 
+#   filter(year %in% 2021:2024) %>% 
+#   ungroup() %>% 
+#   summarise(perc = mean(perc)) %>% 
+#   View()
+
+aer_nl_ns %>% 
+  mutate(species_type = case_when(
+    species_code %in% c("MAC","HER","HOM","PIL") ~ "pelagisch",
+    TRUE ~ "overig"
+  )) %>% 
+  group_by(year, species_type) %>% 
+  summarise(live_weight_t = sum(live_weight_t, na.rm=TRUE)) %>% 
+  group_by(year) %>% 
+  mutate(perc = live_weight_t/sum(live_weight_t)) %>% 
+  filter(year %in% 2008:2011) %>% 
+  filter(species_type == "pelagisch") %>% 
+  ungroup() %>% 
+  summarise(perc = mean(perc)) %>% 
+  View()
+
+aer_nl_ns %>% 
+  mutate(species_type = case_when(
+    species_code %in% c("MAC","HER","HOM","PIL") ~ "pelagisch",
+    TRUE ~ "overig"
+  )) %>% 
+  group_by(year, species_type) %>% 
+  summarise(value_euro = sum(value_euro, na.rm=TRUE)) %>% 
+  group_by(year) %>% 
+  mutate(perc = value_euro/sum(value_euro)) %>% 
+  # filter(year %in% 2008:2011) %>% 
+  filter(year %in% 2021:2024) %>% 
+  filter(species_type == "pelagisch") %>% 
+  ungroup() %>% 
+  summarise(perc = mean(perc)) %>% 
+  View()
+
+
 ```
 
 ## 2.4b Alternatieve weergave: aanvoer versus waarde per soort (bubbel)
 
 Zelfde onderliggende gegevens als hierboven, nu beperkt tot de meest recente jaren (2022-2024), weergegeven als jaargemiddelde (niet als som over de periode), en als bubbelplot: gemiddelde aanvoer (levend gewicht) per jaar op de x-as, gemiddelde aanvoerwaarde per jaar op de y-as, bolgrootte geeft de gemiddelde prijs per soort (euro/kg, totale waarde gedeeld door totaal gewicht over 2022-2024 — deze verhouding is gelijk aan som of gemiddelde) weer. Kleuren zijn dezelfde vaste soortkleuren als in de andere figuren. Beide assen zijn echt logaritmisch (`scale_x_log10`/`scale_y_log10`, geen kwasi-log zoals een sqrt- of symlog-schaal) — de afstand tussen 100 en 1.000 is gelijk aan die tussen 1.000 en 10.000. Alleen de bolgrootte gebruikt een lineaire oppervlakteschaal.
 
-```{r combi-ns-bubble, fig.width=11, fig.height=8, fig.cap="Figuur 7b. Nederlandse gemiddelde aanvoer en aanvoerwaarde per jaar, per soort, Noordzee + 7d (AER), 2022-2024. Bolgrootte = gemiddelde prijs (euro/kg)."}
+```{r combi-ns-bubble, fig.width=11, fig.height=8, fig.cap="Figuur 7b. Nederlandse gemiddelde aanvoer en aanvoerwaarde per jaar, per soort, Noordzee + kanaal (AER), 2022-2024. Bolgrootte = gemiddelde prijs (euro/kg)."}
 bubble_jaren <- 2022:2024
 
 aer_nl_ns |>
   prepare_species_bubble(years = bubble_jaren) |>
   plot_species_bubble(
-    title_txt    = "NL aanvoer versus aanvoerwaarde per soort — Noordzee + 7d",
+    title_txt    = "NL aanvoer versus aanvoerwaarde per soort — Noordzee + kanaal",
     subtitle_txt = paste0("Jaargemiddelde ", min(bubble_jaren), "-", max(bubble_jaren), "  |  Top ", top_n_species, " soorten + overig")
   )
 ```
@@ -1301,7 +1345,7 @@ aer_nl_ns |>
 
 Elk paneel geeft één ICES-divisie weer. Alle vier de panelen gebruiken dezelfde top-N soorten (bepaald over alle divisies samen) en dus dezelfde legenda. Alleen levend gewicht.
 
-```{r divisie-weight, fig.width=13, fig.height=10, fig.cap="Figuur 9. Nederlandse vangsten (levend gewicht, t) per soort en jaar, per ICES-divisie (Noordzee + 7d, AER)."}
+```{r divisie-weight, fig.width=13, fig.height=10, fig.cap="Figuur 9. Nederlandse vangsten (levend gewicht, t) per soort en jaar, per ICES-divisie (Noordzee + kanaal, AER)."}
 aer_nl_ns_divisie_soort |>
   combi_4divisie(
     metric_col = "live_weight_t",
@@ -1314,7 +1358,7 @@ aer_nl_ns_divisie_soort |>
 
 Zelfde opzet als 3.4, nu voor aanvoerwaarde.
 
-```{r divisie-value, fig.width=13, fig.height=10, fig.cap="Figuur 10. Nederlandse aanvoerwaarde (mln EUR) per soort en jaar, per ICES-divisie (Noordzee + 7d, AER)."}
+```{r divisie-value, fig.width=13, fig.height=10, fig.cap="Figuur 10. Nederlandse aanvoerwaarde (mln EUR) per soort en jaar, per ICES-divisie (Noordzee + kanaal, AER)."}
 aer_nl_ns_divisie_soort |>
   mutate(value_euro_mln = value_euro / 1e6) |>
   combi_4divisie(
