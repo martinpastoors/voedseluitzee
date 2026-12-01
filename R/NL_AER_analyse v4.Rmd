@@ -43,10 +43,11 @@ onedrive <- "C:/Users/MartinPastoors/Martin Pastoors/WKC - Voedseluitzee"
 
 aer_file                    <- file.path(onedrive, "Data/STECF_25 07_EU Fleet Economic and Transversal data_fleet segment level.xlsx")
 aer_file_nl                 <- file.path(onedrive, "Data/aer_nl_all.RData")
+consumption_file            <- file.path(onedrive, "Data/produced and consumed in NL.xlsx")
 agrimatie_brandstof_file    <- file.path(onedrive, "Data/Agrimatie/Agrimatie_brandstofverbruik.xlsx")
 agrimatie_aquacultuur_file  <- file.path(onedrive, "Data/Agrimatie/Agrimatie_mosselen_en_oesters.xlsx")
-nutr_file                   <- file.path(onedrive, "Data/Nutrienten_uit_zee/Nutrients_overzicht_sources.xlsx")
-
+#nutr_file                   <- file.path(onedrive, "Data/Nutrienten_uit_zee/Nutrients_overzicht_sources.xlsx")
+nutr_file                    <- "Nutrients/data_nutr_ghg.xlsx" 
 out_dir                     <- file.path(onedrive, "resultaten")
 if (!dir.exists(out_dir)) dir.create(out_dir, recursive = TRUE)
 
@@ -240,8 +241,8 @@ species_colors_df |>
 #   summarise(totwghtlandg = sum(value, na.rm=TRUE)) %>% 
 #   View()
 
-nutr_fish <- read_excel(nutr_file, sheet = "Sheet2") |> clean_names()
-
+#nutr_fish <- read_excel(nutr_file, sheet = "Sheet2") |> clean_names()
+nutr_all <- read_excel(nutr_file, sheet = "data_r") |> clean_names()
 
 
 # Alle Nederlandse (NLD) aanvoer, Noordoost-Atlantisch (FAO-gebied 27)
@@ -351,6 +352,142 @@ agrimatie_brandstof <- read_excel(agrimatie_brandstof_file) |> clean_names()
 agrimatie_mosselen_en_oesters <- read_excel(agrimatie_aquacultuur_file) |> clean_names()
 
 ```
+```{r production and consumption data}
+
+Consumption <- read_excel(consumption_file) |> clean_names()
+
+Production <- aer_nl_all |>
+  prepare_topn_species("live_weight_t") |>
+  filter(year==2023) |> 
+  group_by(species_code_plot, species_label) |> 
+  summarise(value=sum(value)) |> 
+  rename("species_code"="species_code_plot") 
+
+
+
+Production<-Production|> 
+  left_join(soort_lookup |> select(species_code, soort_nl, groep), by = "species_code") |>
+  rename("species_name_nl"=soort_nl) |>
+  ungroup() %>%
+  add_row(
+    species_code = "MOS",
+    species_label = "Mosselen (MOS)",
+    species_name_nl="Mosselen",
+    groep="Schaaldieren",
+    value = 32528.6
+
+  ) %>%
+  add_row(
+    species_code = "OES",
+    species_label = "Oesters (OES)",
+    species_name_nl="Oesters",
+    groep="Schaaldieren",
+    value = 1640
+  ) |>   
+  left_join(nutr_all |> select(species_name_nl,groep,yield),by=c("species_name_nl","groep"),keep=FALSE) |>
+  filter(!is.na(species_name_nl)) |> 
+  mutate(g_w=value*(1-0.04)*(1-0.04)*(1-0.11),
+         g_w_y=g_w*yield/100,
+        g_week=g_w_y*1e6/52/17.9e6,
+        Type="prod") |> 
+  rename(Soort=species_name_nl,Groep=groep,`Availability per capita (g/week)`=g_week) |> 
+  select(Soort,Groep,Type,`Availability per capita (g/week)`)
+
+df<-rbind(Consumption,Production)
+  
+# Read the sheet and tidy the names
+df <- df |> 
+  rename(type = Type, soort = Soort, g = `Availability per capita (g/week)`) |>
+  drop_na(g) |>
+  filter(soort != "Overig") |>
+  mutate(type = recode(type,
+                       "prod" = "Geproduceerd in Nederland",
+                       "cons" = "Geconsumeerd in Nederland"),
+         type = factor(type, levels = c("Geproduceerd in Nederland",
+                                        "Geconsumeerd in Nederland")))
+df_top15 <- df %>%
+  group_by(type, soort) %>%
+  summarise(g = sum(g, na.rm = TRUE), .groups = "drop") %>%
+  group_by(type) %>%
+  mutate( soort = if_else( min_rank(desc(g)) <= 15,  soort,  "Anders" )) %>%
+  group_by(type, soort) %>%
+  summarise(g = sum(g), .groups = "drop")
+
+
+# Soortgroepen: soorten + kleurverloop (donker -> licht)
+groepen <- list(
+  "Pelagische vis"                = list(c("Haring", "Blauwe wijting", "Makreel", "Horsmakreel",
+                                           "Sardien", "Tonijn","Chub makreel"),             c("#1f5f8b", "#9ecae1")),
+  "Demersale vis"  = list(c("Alaska koolvis", "Kabeljauw", "Zwarte koolvis","Koolvis",
+                                           "Schol", "Tong","Gepaneerde witvis","Grote zilversmelt","Schar","Rode poon"),                 c("#2d7d46", "#a8d5a2")),
+  "Kweekvis"                      = list(c("Zalm", "Pangasius", "Tilapia"),  c("#6a4c93", "#c9b6e4")),
+  "Schaaldieren, inktvis" = list(c("Mosselen", "Oesters","Schelpen", "Grijze garnaal","Spisula","Kleine zwaardschede",
+                                              "Tropische garnaal", "Inktvis"), c("#c4661f", "#f6c48f")),
+   "Anders"= list(c("Anders"),  c("#919191ff", "#e0e0e0ff"))                                  
+)
+
+# Kleur per soort
+pal_soort <- groepen |>
+  map(\(x) setNames(colorRampPalette(x[[2]])(length(x[[1]])), x[[1]])) |>
+  unname() |> unlist() 
+  # c(Overig = "grey75")
+
+# Kleur per groep (middentint van elke familie) voor de legenda
+pal_groep <- groepen |>
+  map_chr(\(x) colorRampPalette(x[[2]])(3)[2]) 
+  # c(Overig = "grey75")
+
+groep_tbl <- imap_dfr(groepen, \(x, nm) tibble(soort = x[[1]], groep = nm))
+
+# Volgorde per paneel, groep koppelen, labels
+df_plot <- df_top15 |>
+  left_join(groep_tbl, by = "soort") |>
+  mutate(groep = factor(replace_na(groep, "Overig"), levels = names(pal_groep))) |>
+  group_by(type) |>
+  arrange(soort == "Overig", desc(g), .by_group = TRUE) |>
+  mutate(volgorde = factor(row_number())) |>
+  ungroup() |>
+  mutate(label_groot = if_else(g >= 10, soort, ""),
+         label_klein = if_else(g >= 1 & g < 10, soort, ""))
+
+ggplot(df_plot, aes(x = g, y = "", fill = soort, group = volgorde)) +
+  geom_col(position = position_stack(reverse = TRUE), width = 0.8,
+           colour = "white", linewidth = 0.3) +
+  geom_text(aes(label = label_groot),
+            position = position_stack(reverse = TRUE, vjust = 0.5),
+            angle = 90, size = 3.2, fontface = "bold", colour = "grey10") +
+  geom_text(aes(label = label_klein),
+            position = position_stack(reverse = TRUE, vjust = 0.5),
+            angle = 90, size = 2.2, colour = "grey10") +
+  # onzichtbare laag, alleen voor de groepslegenda
+  # geom_point(aes(x = 0, colour = groep), size = 0, alpha = 0, inherit.aes = FALSE,
+  #            data = df_plot |> mutate(y = "")) +
+  geom_point(aes(x = 0, y = "", colour = groep), size = 0, alpha = 0, inherit.aes = FALSE) +
+  geom_vline(xintercept = 100, linetype = "dashed", linewidth = 0.8) +
+  annotate("text", x = 101, y = 1.48, hjust = 0, size = 3,
+           label = "Richtlijn Voedingscentrum (2023): 100 g per week") +
+  facet_wrap(~ type, ncol = 1) +
+  scale_fill_manual(values = pal_soort, guide = "none") +
+  scale_colour_manual(values = pal_groep, name = NULL, drop = FALSE) +
+  guides(colour = guide_legend(nrow = 1,
+                               override.aes = list(shape = 15, size = 6, alpha = 1))) +
+  scale_x_continuous(limits = c(0, 170), breaks = seq(0, 160, 20), expand = c(0, 0)) +
+  labs(x = "Vis en schaal- en schelpdieren (gram per persoon per week)", y = NULL) +
+  theme_minimal(base_size = 12) +
+  theme(panel.grid.major.y = element_blank(),
+        panel.grid.minor   = element_blank(),
+        strip.text         = element_text(face = "bold", hjust = 0),
+        legend.position    = "bottom",
+        legend.text        = element_text(size = 10))
+
+df_plot |> 
+  group_by(type) |> 
+  summarise(sum(g))
+
+
+
+```
+
 
 
 <!-- =========================================================
