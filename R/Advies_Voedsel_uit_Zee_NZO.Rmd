@@ -1,0 +1,625 @@
+---
+title: "Voedsel uit zee in het Nederlandse voedselsysteem"
+subtitle: "Agenderend WKC advies aan het Noordzeeoverleg"
+date: "29 november 2026"
+output:
+  word_document:
+    reference_docx: "../report_template.dotx"
+    toc: false
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo    = FALSE,
+  message = FALSE,
+  warning = FALSE,
+  dpi     = 150
+)
+
+library(tidyverse)
+library(readxl)
+library(janitor)
+library(patchwork)   # figuur 1: vier panelen met één gedeelde legenda
+library(scales)
+```
+
+```{r settings, include=FALSE}
+onedrive <- "C:/Users/MartinPastoors/Martin Pastoors/WKC - Voedseluitzee"
+
+# NL-aanvoer uit de STECF AER 2025 (object aer_landings_nl), FAO-gebied 27
+aer_file_nl                <- file.path(onedrive, "Data/aer_nl_all.RData")
+
+# Kweek van mosselen en oesters (Agrimatie)
+agrimatie_aquacultuur_file <- file.path(onedrive, "Data/Agrimatie/Agrimatie_mosselen_en_oesters.xlsx")
+
+# Map met de Visfederatie Markttool "products"-downloads (import en export per jaar)
+markttool_dir              <- file.path(onedrive, "Data")
+
+# Consumptie per soort (Visfederatie 2026) en eetbaar deel per soort (Waterman 2021; FAO 1989)
+consumption_file           <- "produced and consumed in NL.xlsx"
+nutr_file                  <- "Nutrients/data_nutr_ghg.xlsx"
+
+# ICES-divisies die samen "Noordzee en Kanaal" vormen
+north_sea_divisions <- c("27.4.a", "27.4.b", "27.4.c", "27.7.d")
+
+# Aantal soorten dat afzonderlijk wordt getoond; de rest wordt "Overig"
+top_n_species <- 15
+
+aer_years_start <- 2008
+
+# Figuur 3: bevolking 2023, verliezen in distributie, detailhandel en consumptie (PEFCR 2025)
+bevolking_2023     <- 17.9e6
+verlies_distributie <- 0.04
+verlies_retail      <- 0.04
+verlies_consumptie  <- 0.11
+
+# Figuur 3: kweekproductie 2023 in ton (Agrimatie)
+kweek_mosselen_2023 <- 32528.6
+kweek_oesters_2023  <- 1640
+```
+
+```{r soorten-en-kleuren, include=FALSE}
+# FAO-soortcode -> Nederlandse naam, visserijgroep en volgorde binnen de groep
+# (volgorde 1 = grootste waarde = donkerste kleur)
+soort_lookup <- tribble(
+  ~species_code, ~soort_nl,                ~groep,             ~volgorde,
+  "SOL", "Tong",                     "Platvis",             1,
+  "PLE", "Schol",                    "Platvis",             2,
+  "TUR", "Tarbot",                   "Platvis",             3,
+  "BLL", "Griet",                    "Platvis",             4,
+  "DAB", "Schar",                    "Platvis",             5,
+  "LEM", "Tongschar",                "Platvis",             6,
+  "FLE", "Bot",                      "Platvis",             7,
+
+  "MUR", "Mul",                      "Rondvis",             1,
+  "COD", "Kabeljauw",                "Rondvis",             2,
+  "GUU", "Rode poon",                "Rondvis",             3,
+  "BSS", "Zeebaars",                 "Rondvis",             4,
+  "WHG", "Wijting",                  "Rondvis",             5,
+  "HKE", "Heek",                     "Rondvis",             6,
+  "GUR", "Poon",                     "Rondvis",             7,
+  "BRB", "Zeekarper",                "Rondvis",             8,
+  "HAD", "Schelvis",                 "Rondvis",             9,
+  "MUL", "Mullen",                   "Rondvis",            10,
+  "NHA", "Noord Pacifische heek",    "Rondvis",            11,
+
+  "HER", "Haring",                   "Pelagische vis",      1,
+  "MAC", "Makreel",                  "Pelagische vis",      2,
+  "WHB", "Blauwe wijting",           "Pelagische vis",      3,
+  "JAX", "Horsmakreel (overig)",     "Pelagische vis",      4,
+  "HOM", "Horsmakreel",              "Pelagische vis",      5,
+  "PIL", "Sardien",                  "Pelagische vis",      6,
+  "ARU", "Grote zilversmelt",        "Pelagische vis",      7,
+  "VMA", "Chub makreel",             "Pelagische vis",      8,
+  "CJM", "Chileense horsmakreel",    "Pelagische vis",      9,
+  "MAS", "Chub makreel (overig)",    "Pelagische vis",     10,
+  "SPR", "Sprot",                    "Pelagische vis",     11,
+  "SME", "Spiering",                 "Pelagische vis",     12,
+  "ARY", "Kleine zilversmelt",       "Pelagische vis",     13,
+  "ARG", "Zilversmelten",            "Pelagische vis",     14,
+
+  "CSH", "Grijze garnaal",           "Garnalen",            1,
+  "NEP", "Langoustine",              "Garnalen",            2,
+
+  "LBE", "Kreeft",                   "Kreeften",            1,
+
+  "EQE", "Kleine zwaardschede",      "Schaaldieren",        1,
+  "ULO", "Spisula",                  "Schaaldieren",        2,
+  "CRE", "Noordzeekrab",             "Schaaldieren",        3,
+  "RAZ", "Scheermessen",             "Schaaldieren",        4,
+  "ULT", "Spisula (subtruncata)",    "Schaaldieren",        5,
+  "COC", "Kokkel",                   "Schaaldieren",        6,
+
+  "SQR", "Pijlinktvis (overig)",     "Inktvissen",          1,
+  "CTC", "Zeekat",                   "Inktvissen",          2,
+  "SQU", "Inktvissen (overig)",      "Inktvissen",          3,
+  "SQS", "Vliegende inktvis",        "Inktvissen",          4,
+
+  "WHE", "Wulk",                     "Weekdieren",          1,
+
+  "RJC", "Stekelrog",                "Haaien en roggen",    1,
+  "RJM", "Gevlekte rog",             "Haaien en roggen",    2,
+
+  "MON", "Zeeduivels",               "Overige soorten",     1
+)
+
+# Per visserijgroep twee ankerkleuren (donker -> licht)
+groep_instellingen <- tribble(
+  ~groep,               ~kleur_donker, ~kleur_licht,
+  "Platvis",             "#00695C",    "#80CBC4",
+  "Rondvis",             "#2E7D32",    "#A5D6A7",
+  "Pelagische vis",      "#1565C0",    "#90CAF9",
+  "Garnalen",            "#AD1457",    "#F48FB1",
+  "Kreeften",            "#C62828",    "#EF9A9A",
+  "Schaaldieren",        "#6A1B9A",    "#CE93D8",
+  "Inktvissen",          "#E65100",    "#FFCC80",
+  "Weekdieren",          "#9E9D24",    "#E6EE9C",
+  "Haaien en roggen",    "#424242",    "#BDBDBD",
+  "Overige soorten",     "#6D4C41",    "#D7CCC8"
+)
+
+groep_volgorde <- groep_instellingen$groep
+
+maak_groep_kleuren <- function(n, kleur_donker, kleur_licht) {
+  if (n <= 1) return(kleur_donker)
+  grDevices::colorRampPalette(c(kleur_donker, kleur_licht))(n)
+}
+
+species_colors_df <- soort_lookup |>
+  left_join(groep_instellingen, by = "groep") |>
+  arrange(groep, volgorde) |>
+  group_by(groep) |>
+  mutate(kleur = maak_groep_kleuren(n(), kleur_donker[1], kleur_licht[1])) |>
+  ungroup()
+
+species_colors_master <- setNames(species_colors_df$kleur, species_colors_df$species_code)
+
+# Vaste kleur per soort; "Overig" grijs
+get_fixed_palette <- function(df_plot) {
+  crosswalk <- df_plot |> distinct(species_code_plot, species_label)
+  kleuren <- species_colors_master[crosswalk$species_code_plot]
+  kleuren[crosswalk$species_code_plot == "OVERIG"] <- "grey70"
+  kleuren[is.na(kleuren)] <- "grey50"
+  setNames(kleuren, crosswalk$species_label)
+}
+```
+
+```{r load-data, include=FALSE}
+# --- AER: Nederlandse aanvoer per jaar, ICES-divisie en soort ----------------
+load(file = aer_file_nl)   # levert aer_landings_nl
+
+# Alle gebieden (FAO 27), per jaar en soort
+aer_nl_all <- aer_landings_nl |>
+  group_by(year, species_code, species_name) |>
+  summarise(
+    live_weight_t = sum(live_weight_t, na.rm = TRUE),
+    value_euro    = sum(value_euro,    na.rm = TRUE),
+    .groups = "drop"
+  )
+
+# Alleen Noordzee en Kanaal, per jaar en soort
+aer_nl_ns <- aer_landings_nl |>
+  filter(sub_reg %in% north_sea_divisions) |>
+  group_by(year, species_code, species_name) |>
+  summarise(
+    live_weight_t = sum(live_weight_t, na.rm = TRUE),
+    value_euro    = sum(value_euro,    na.rm = TRUE),
+    .groups = "drop"
+  )
+
+# --- Agrimatie: kweek van mosselen (variabele "Gewicht", x1000 naar ton) -----
+kweek <- read_excel(agrimatie_aquacultuur_file) |>
+  clean_names() |>
+  filter(variabele == "Gewicht") |>
+  group_by(jaar) |>
+  summarise(kweek_ton = sum(waarde * 1000, na.rm = TRUE), .groups = "drop")
+
+# --- Visfederatie Markttool: totale import en export per jaar -----------------
+# Opbouw van elk bestand: rij 1 filterbeschrijving, rij 2 leeg, rij 3 kolomkoppen.
+lees_markttool_totaal <- function(pad) {
+  naam <- basename(pad)
+  read_excel(pad, skip = 2,
+             col_types = c("text", "text", "text", "text", "numeric", "text", "numeric")) |>
+    summarise(gewicht_ton = sum(Sum, na.rm = TRUE) / 1000) |>
+    mutate(
+      jaar = as.integer(str_extract(naam, "\\d{4}")),
+      type = if_else(str_detect(naam, regex("import", ignore_case = TRUE)), "import", "export")
+    )
+}
+
+markttool <- list.files(
+    path = markttool_dir,
+    pattern = "(?i)markttool[ _]\\d{4}[ _](import|export)[ _]products\\.xlsx$",
+    full.names = TRUE
+  ) |>
+  map_dfr(lees_markttool_totaal) |>
+  group_by(jaar, type) |>
+  summarise(gewicht_ton = sum(gewicht_ton), .groups = "drop") |>
+  pivot_wider(names_from = type, values_from = gewicht_ton, values_fill = 0) |>
+  rename(import_ton = import, export_ton = export)
+
+stopifnot(nrow(markttool) > 0)
+
+# --- Consumptie (Visfederatie 2026) en eetbaar deel per soort -----------------
+consumptie <- read_excel(consumption_file) |>
+  select(Soort, Groep, Type, `Availability per capita (g/week)`)
+
+nutr_all <- read_excel(nutr_file, sheet = "data_r") |> clean_names()
+```
+
+```{r prep-figuur1, include=FALSE}
+# Top-N soorten op basis van de cumulatieve aanvoerwaarde over alle jaren, zodat
+# gewicht- en waardepanelen dezelfde soorten en legenda delen.
+prepare_topn_species_combined <- function(df, top_n = top_n_species,
+                                          rank_by = c("value_euro", "live_weight_t")) {
+  rank_by <- match.arg(rank_by)
+
+  df <- df |>
+    left_join(soort_lookup |> select(species_code, soort_nl, groep), by = "species_code") |>
+    mutate(
+      soort_naam  = coalesce(soort_nl, species_name),
+      soort_label = paste0(soort_naam, " (", species_code, ")"),
+      groep       = if_else(is.na(groep), "Overige soorten", groep)
+    )
+
+  top_species <- df |>
+    group_by(species_code, soort_label, groep) |>
+    summarise(total = sum(.data[[rank_by]], na.rm = TRUE), .groups = "drop") |>
+    slice_max(total, n = top_n, with_ties = FALSE)
+
+  label_volgorde <- top_species |>
+    left_join(soort_lookup |> select(species_code, volgorde), by = "species_code") |>
+    mutate(
+      groep    = factor(groep, levels = groep_volgorde),
+      volgorde = if_else(is.na(volgorde), 99, volgorde)
+    ) |>
+    arrange(groep, volgorde) |>
+    pull(soort_label)
+
+  df |>
+    mutate(
+      in_top            = species_code %in% top_species$species_code,
+      species_code_plot = if_else(in_top, species_code, "OVERIG"),
+      species_label     = if_else(in_top, soort_label, "Overig"),
+      species_label     = factor(species_label, levels = c(label_volgorde, "Overig"))
+    ) |>
+    group_by(year, species_code_plot, species_label) |>
+    summarise(
+      live_weight_t = sum(live_weight_t, na.rm = TRUE),
+      value_euro    = sum(value_euro,    na.rm = TRUE),
+      .groups = "drop"
+    ) |>
+    complete(year, nesting(species_code_plot, species_label),
+             fill = list(live_weight_t = 0, value_euro = 0))
+}
+
+# Eén gestapelde balk per jaar, absoluut of als aandeel van het jaartotaal
+plot_stack <- function(df_plot, metric_col, y_label, title_txt, pct = FALSE) {
+  p <- ggplot(df_plot, aes(x = year, y = .data[[metric_col]], fill = species_label)) +
+    geom_col(width = 0.8, colour = "white", linewidth = 0.1,
+             position = if (pct) "fill" else "stack") +
+    scale_fill_manual(values = get_fixed_palette(df_plot), name = "Soort") +
+    scale_x_continuous(breaks = seq(aer_years_start, max(df_plot$year), by = 2)) +
+    labs(title = title_txt, x = "Jaar", y = y_label) +
+    theme_bw() +
+    theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+  if (pct) {
+    p + scale_y_continuous(labels = percent_format(accuracy = 1),
+                           expand = expansion(mult = c(0, 0.02)))
+  } else {
+    p + scale_y_continuous(limits = c(0, NA), expand = expansion(mult = c(0, 0.05)))
+  }
+}
+```
+
+```{r prep-figuur3, include=FALSE}
+# Productie 2023: top-15 soorten van de NL-aanvoer (alle gebieden), plus kweek
+# van mosselen en oesters, omgerekend naar eetbaar product per persoon per week.
+productie <- aer_nl_all |>
+  prepare_topn_species_combined(rank_by = "live_weight_t") |>
+  filter(year == 2023) |>
+  group_by(species_code = species_code_plot, species_label) |>
+  summarise(value = sum(live_weight_t), .groups = "drop") |>
+  left_join(soort_lookup |> select(species_code, soort_nl, groep), by = "species_code") |>
+  rename(species_name_nl = soort_nl) |>
+  add_row(species_code = "MOS", species_label = "Mosselen (MOS)",
+          species_name_nl = "Mosselen", groep = "Schaaldieren", value = kweek_mosselen_2023) |>
+  add_row(species_code = "OES", species_label = "Oesters (OES)",
+          species_name_nl = "Oesters",  groep = "Schaaldieren", value = kweek_oesters_2023) |>
+  left_join(nutr_all |> select(species_name_nl, groep, yield),
+            by = c("species_name_nl", "groep")) |>
+  filter(!is.na(species_name_nl)) |>
+  mutate(
+    g_w    = value * (1 - verlies_distributie) * (1 - verlies_retail) * (1 - verlies_consumptie),
+    g_w_y  = g_w * yield / 100,
+    g_week = g_w_y * 1e6 / 52 / bevolking_2023,
+    Type   = "prod"
+  ) |>
+  rename(Soort = species_name_nl, Groep = groep, `Availability per capita (g/week)` = g_week) |>
+  select(Soort, Groep, Type, `Availability per capita (g/week)`)
+
+prod_cons <- bind_rows(consumptie, productie) |>
+  rename(type = Type, soort = Soort, g = `Availability per capita (g/week)`) |>
+  drop_na(g) |>
+  filter(soort != "Overig") |>
+  mutate(
+    type = recode(type, "prod" = "Geproduceerd in Nederland",
+                        "cons" = "Geconsumeerd in Nederland"),
+    type = factor(type, levels = c("Geproduceerd in Nederland", "Geconsumeerd in Nederland"))
+  ) |>
+  group_by(type, soort) |>
+  summarise(g = sum(g, na.rm = TRUE), .groups = "drop") |>
+  group_by(type) |>
+  mutate(soort = if_else(min_rank(desc(g)) <= 15, soort, "Anders")) |>
+  group_by(type, soort) |>
+  summarise(g = sum(g), .groups = "drop")
+
+# Soortgroepen voor figuur 3: soorten + kleurverloop (donker -> licht)
+groepen <- list(
+  "Pelagische vis"        = list(c("Haring", "Blauwe wijting", "Makreel", "Horsmakreel",
+                                   "Sardien", "Tonijn", "Chub makreel"),
+                                 c("#1f5f8b", "#9ecae1")),
+  "Demersale vis"         = list(c("Alaska koolvis", "Kabeljauw", "Zwarte koolvis", "Koolvis",
+                                   "Schol", "Tong", "Gepaneerde witvis", "Grote zilversmelt",
+                                   "Schar", "Rode poon"),
+                                 c("#2d7d46", "#a8d5a2")),
+  "Kweekvis"              = list(c("Zalm", "Pangasius", "Tilapia"),
+                                 c("#6a4c93", "#c9b6e4")),
+  "Schaaldieren, inktvis" = list(c("Mosselen", "Oesters", "Schelpen", "Grijze garnaal", "Spisula",
+                                   "Kleine zwaardschede", "Tropische garnaal", "Inktvis"),
+                                 c("#c4661f", "#f6c48f")),
+  "Anders"                = list(c("Anders"), c("#919191ff", "#e0e0e0ff"))
+)
+
+pal_soort <- groepen |>
+  map(\(x) setNames(colorRampPalette(x[[2]])(length(x[[1]])), x[[1]])) |>
+  unname() |> unlist()
+
+pal_groep <- groepen |> map_chr(\(x) colorRampPalette(x[[2]])(3)[2])
+
+groep_tbl <- imap_dfr(groepen, \(x, nm) tibble(soort = x[[1]], groep = nm))
+
+df_fig3 <- prod_cons |>
+  left_join(groep_tbl, by = "soort") |>
+  mutate(groep = factor(replace_na(groep, "Overig"), levels = names(pal_groep))) |>
+  group_by(type) |>
+  arrange(soort == "Overig", desc(g), .by_group = TRUE) |>
+  mutate(volgorde = factor(row_number())) |>
+  ungroup() |>
+  mutate(label_groot = if_else(g >= 10, soort, ""),
+         label_klein = if_else(g >= 1 & g < 10, soort, ""))
+```
+
+**Kernboodschap.** Binnen het Noordzeeoverleg en de daarop aansluitende beleidsdocumenten is de voedseltransitie tot nu toe vooral ingevuld vanuit het economische perspectief van de Nederlandse visserij- en schelpdiersector. Daardoor blijft onderbelicht welke rol voedsel uit zee speelt in het bredere voedselsysteem. Nederland importeert en exporteert vele malen meer vis dan het zelf uit de Noordzee aanvoert, en de soorten die Nederland vangt zijn grotendeels andere dan de soorten die in Nederland worden gegeten. Om de voedseltransitie op gelijkwaardige wijze naast de energie- en natuurtransitie te kunnen afwegen, adviseren wij het Noordzeeoverleg om een verdiepend vervolgonderzoek te laten uitvoeren naar de voedselfunctie van de Noordzee. Daarin kunnen stromen, voedingswaarde en milieu-impact in samenhang en in vergelijking met voedsel van land worden bezien.
+
+# 1. Aanleiding
+
+In het Akkoord voor de Noordzee is vastgelegd dat drie transities in onderlinge samenhang moeten worden vormgegeven: de energietransitie, de natuurtransitie en de voedseltransitie (OFL 2020). Sinds het Akkoord is de ruimtelijke druk op de Noordzee verder toegenomen en is de kottervloot sterk gekrompen. Tussen 1990 en 2023 daalde het aantal kotters met ruim 60% (LNV 2024; Nederlandse Vissersbond et al. 2025). Voor een evenwichtige afweging tussen de drie transities is een gezamenlijke feitenbasis nodig over wat de Noordzee als voedselbron levert: hoeveel voedsel, met welke voedingswaarde, tegen welke milieukosten en in verhouding tot alternatieven van land.
+
+# 2. Het huidige beleidskader: nadruk op sector en economie
+
+De vier documenten die het denken over voedsel uit zee op dit moment richting geven, delen een gemeenschappelijk vertrekpunt: de Noordzee als aanvoersector.
+
+- **Akkoord voor de Noordzee (2020).** De voedseltransitie wordt omschreven als de opgave om tot een rendabele en duurzame visserij te komen die naar aard en omvang past bij de nieuwe situatie op de Noordzee, met heroriëntatie en herstructurering van de (kotter-) vloot.
+- **Visie Voedsel uit zee en grote wateren (2024).** De visie presenteert zich als "een voedselvisie en geen visserijvisie", maar de drie prioriteiten (ruimte, vernieuwend ondernemerschap, Europese inzet) richten zich vooral op de positie van de sector. Import- en exportvolumes worden wel genoemd, maar niet in verband gebracht met wat Nederlanders eten.
+- **Uitvoeringsagenda (2026).** De 54 acties zijn verdeeld over de thema's voedsel, ruimte, ondernemerschap en beheer. Het thema voedsel richt zich o.a. op de positionering van en het narratief rond vis (actie V1.1), MSC-certificering (V2.2), CO2 onderzoek en voetafdruk (V2.4 en V2.5) en op nieuwe afzetmogelijkheden in Europa (V3.3). Acties aangaande de relatie tussen productie en consumptie of aangaande importafhankelijkheid ontbreken.
+- **Kottervisie "Als het getij verloopt, verzet men de bakens" (2025).** De kottersector beschrijft zichzelf als economische activiteit en als leverancier van gezond voedsel voor de Europese markt. De uitwerking richt zich vooral op vloot, brandstof en ruimte.
+
+In alle vier de documenten blijven drie elementen grotendeels buiten beeld: de consumptiekant van het voedselsysteem, de internationale handelsstromen die de Nederlandse aanvoer bepalen, en een systematische vergelijking van voedsel uit zee met (Nederlandse) voedselbronnen van land.
+
+# 3. Wat Nederland vangt, wat er beschikbaar is en wat er gegeten wordt
+
+De Nederlandse vangst in de Noordzee en het Kanaal bedraagt sinds 2012 tussen circa 160.000 en 225.000 ton per jaar (Figuur 1). Dat is ongeveer 60 tot 65% van de totale Nederlandse aanvoer in de Noordoost Atlantische oceaan^[De definitie van wat precies geldt als "Noordzee" voor de voedseltransitie in het NZA is niet nader gespecificeerd. Er wordt weliswaar verwezen naar een kottervisie en alternatieve manieren van voedselproductie op zee (NZA art. 2) maar daarbij wordt niet benoemd op welk deel van de Noordzee de activiteiten zouden moeten worden uitgevoerd. De Nederlandse kottervisserij maakt voornamelijk gebruik van de (gehele) Noordzee en het kanaal. De pelagische visserij maakt daarnaast ook veel gebruik van de wateren ten westen van Ierland en Schotland.]. In gewicht wordt de vangst gedomineerd door pelagische soorten (haring, makreel, horsmakreel). In aanvoerwaarde domineren tong, schol en garnaal. Het economische gewicht van de Nederlandse visserijsector rust dus op andere soorten dan het beschikbare voedselvolume. Gegevens over vangsten per EEZ, en dus specifiek voor het Nederlandse deel van de Noordzee, waren niet beschikbaar voor dit onderzoek.
+
+```{r figuur1, fig.width=13, fig.height=10}
+df_fig1 <- aer_nl_ns |>
+  prepare_topn_species_combined(rank_by = "value_euro") |>
+  mutate(value_euro_mln = value_euro / 1e6)
+
+titel_gewicht <- "NL vangsten per soort — Noordzee + kanaal"
+titel_waarde  <- "NL aanvoerwaarde per soort — Noordzee + kanaal"
+
+(plot_stack(df_fig1, "live_weight_t",  "Levend gewicht (t)", titel_gewicht) +
+ plot_stack(df_fig1, "live_weight_t",  "Aandeel", paste(titel_gewicht, "(%)"), pct = TRUE)) /
+(plot_stack(df_fig1, "value_euro_mln", "Waarde (mln EUR)", titel_waarde) +
+ plot_stack(df_fig1, "value_euro_mln", "Aandeel", paste(titel_waarde, "(%)"), pct = TRUE)) +
+  plot_layout(guides = "collect") &
+  theme(legend.position = "right",
+        legend.text     = element_text(size = 7),
+        legend.key.size = unit(0.35, "cm"))
+```
+
+**Figuur 1.** *Nederlandse vangsten in de Noordzee en het Oostelijk Kanaal (ICES 27.4 en 27.7.d) per soort, 2008–2024. Boven: levend gewicht (absoluut en procentueel). Onder: aanvoerwaarde (absoluut en procentueel). Een uitsplitsing naar EEZ is niet beschikbaar. Bron: AER (STECF 2025).*
+
+De eigen aanvoer vormt slechts een klein deel van de vis die in Nederland beschikbaar is (Figuur 2). Het totale aanbod (aanvoer, kweek en import) bedraagt jaarlijks 2000 tot 2200 duizend ton levend gewicht, waarvan import veruit het grootste deel uitmaakt. Het aandeel van de eigen aanvoer daalde van 18% in 2018 naar 13 à 14% in recente jaren. De kweek, vooral van mosselen, is in volume beperkt. De export is van dezelfde orde van grootte als het totale aanbod. Nederland functioneert daarmee vooral als handels- en verwerkingsknooppunt.
+
+```{r figuur2, fig.width=9, fig.height=5}
+aanbod <- aer_nl_all |>
+  group_by(jaar = year) |>
+  summarise(aanvoer_ton = sum(live_weight_t, na.rm = TRUE), .groups = "drop") |>
+  right_join(markttool, by = "jaar") |>
+  left_join(kweek, by = "jaar") |>
+  mutate(
+    across(c(aanvoer_ton, kweek_ton, import_ton, export_ton), ~ replace_na(.x, 0)),
+    aanbod_totaal = aanvoer_ton + kweek_ton + import_ton,
+    label_tekst   = percent(aanvoer_ton / aanbod_totaal, accuracy = 1),
+    label_y       = aanvoer_ton / 2,
+    x_pos         = as.numeric(fct_rev(factor(jaar)))
+  )
+
+aanbod_long <- aanbod |>
+  transmute(jaar, aanvoer_ton, kweek_ton, import_ton, export_ton = -export_ton) |>
+  pivot_longer(-jaar, names_to = "stroom", values_to = "ton") |>
+  mutate(
+    stroom = recode(stroom,
+                    aanvoer_ton = "Aanvoer (AER)",
+                    kweek_ton   = "Kweek (Agrimatie)",
+                    import_ton  = "Import",
+                    export_ton  = "Export"),
+    stroom = factor(stroom, levels = c("Export", "Import", "Kweek (Agrimatie)", "Aanvoer (AER)"))
+  )
+
+ggplot(aanbod_long, aes(x = fct_rev(factor(jaar)), y = ton, fill = stroom)) +
+  geom_col(position = "stack", width = 0.6) +
+  geom_hline(yintercept = 0, colour = "grey40", linewidth = 0.4) +
+  geom_segment(
+    data = aanbod,
+    aes(x = x_pos - 0.3, xend = x_pos + 0.3, y = -aanbod_totaal, yend = -aanbod_totaal),
+    inherit.aes = FALSE, colour = "black", linewidth = 0.6
+  ) +
+  geom_text(
+    data = aanbod,
+    aes(x = fct_rev(factor(jaar)), y = label_y, label = label_tekst),
+    inherit.aes = FALSE, colour = "darkblue", fontface = "bold", size = 3.5
+  ) +
+  coord_flip() +
+  scale_y_continuous(labels = function(x) label_number(scale = 1e-3, suffix = " kt")(abs(x))) +
+  scale_fill_manual(
+    name = NULL,
+    values = c("Aanvoer (AER)"     = "#90CAF9",
+               "Kweek (Agrimatie)" = "#37474F",
+               "Import"            = "#1565C0",
+               "Export"            = "#EF6C00"),
+    breaks = c("Export", "Aanvoer (AER)", "Kweek (Agrimatie)", "Import")
+  ) +
+  labs(
+    title    = "Aanvoer + kweek + import versus export, per jaar",
+    subtitle = "Percentage = aanvoer t.o.v. (aanvoer + kweek + import). Zwarte streep = export = 100% van aanbod.",
+    x = NULL, y = "Levend gewicht (duizend ton)"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "top")
+```
+
+**Figuur 2.** *Nederlandse aanvoer (AER), kweek (Agrimatie) en import (Visfederatie Markttool) als totaal aanbod (rechts) tegenover de export (links), 2018–2024, levend gewicht. Het percentage geeft het aandeel van de eigen aanvoer in het totale aanbod; de zwarte streep links van de oranje balken markeert wanneer de export gelijk zou zijn aan het totale aanbod.*
+
+Productie en consumptie zijn qua soortsamenstelling vrijwel tegengesteld (Figuur 3). Na correctie van de productievolumes voor verliezen over de productieketen en het aandeel eetbaar gewicht, komt de top 15 soorten van de Nederlandse vangst in de gehele noordoost-Atlantische oceaan uit op 95 gram per inwoner per week. Dit licht dicht bij de richtlijn van 100 gram per week van het Voedingscentrum. Deze soorten worden echter grotendeels geëxporteerd. De Nederlandse consumptie bestaat vooral uit gepaneerde witvis, zalm, haring, kabbeljouw en tonijn, waarvan alleen de haring ook in de eigen productie voorkomt. Een oproep tot zelfvoorziening is daarmee niet primair een kwestie van volume, maar van soortsamenstelling, verwerking en vermarkting.
+
+```{r figuur3, fig.width=10, fig.height=6.5}
+ggplot(df_fig3, aes(x = g, y = "", fill = soort, group = volgorde)) +
+  geom_col(position = position_stack(reverse = TRUE), width = 0.8,
+           colour = "white", linewidth = 0.3) +
+  geom_text(aes(label = label_groot),
+            position = position_stack(reverse = TRUE, vjust = 0.5),
+            angle = 90, size = 3.2, fontface = "bold", colour = "grey10") +
+  geom_text(aes(label = label_klein),
+            position = position_stack(reverse = TRUE, vjust = 0.5),
+            angle = 90, size = 2.2, colour = "grey10") +
+  # onzichtbare laag, alleen voor de groepslegenda
+  geom_point(aes(x = 0, y = "", colour = groep), size = 0, alpha = 0, inherit.aes = FALSE) +
+  geom_vline(xintercept = 100, linetype = "dashed", linewidth = 0.8) +
+  annotate("text", x = 101, y = 1.48, hjust = 0, size = 3,
+           label = "Richtlijn Voedingscentrum (2023): 100 g per week") +
+  facet_wrap(~ type, ncol = 1) +
+  scale_fill_manual(values = pal_soort, guide = "none") +
+  scale_colour_manual(values = pal_groep, name = NULL, drop = FALSE) +
+  guides(colour = guide_legend(nrow = 1,
+                               override.aes = list(shape = 15, size = 6, alpha = 1))) +
+  scale_x_continuous(limits = c(0, 170), breaks = seq(0, 160, 20), expand = c(0, 0)) +
+  labs(x = "Vis en schaal- en schelpdieren (gram per persoon per week)", y = NULL) +
+  theme_minimal(base_size = 12) +
+  theme(panel.grid.major.y = element_blank(),
+        panel.grid.minor   = element_blank(),
+        strip.text         = element_text(face = "bold", hjust = 0),
+        legend.position    = "bottom",
+        legend.text        = element_text(size = 10))
+```
+
+**Figuur 3.** *Nederlandse productie (vangst) en consumptie van vis en schaal- en schelpdieren in gram per persoon per week (2023), naar soortgroep. Gepaneerde witvis bestaat uit kibbeling, lekkerbek en vissticks. De stippellijn markeert de richtlijn van het Voedingscentrum (2023) van 100 gram vis per week. Bron productie AER STECF (2025); bron consumptie Visfederatie (2026). Productie in Nederland is gecorrigeerd voor het eetbare gedeelte, gebaseerd op Waterman (2021) en FAO (1989), en voor verliezen tijdens distributie, detailhandel en consumptie, gebaseerd op PEFCR (2025).*
+
+# 4. Milieu-impact en voedselwaarde in vergelijking met voedsel van land
+
+"Voedsel uit zee" is geen eenduidige categorie. Voor de Nederlandse visserij ligt de klimaatimpact door brandstofverbruik het laagst bij de pelagische visserij en de mosselkweek (voor haring circa 1 kg CO₂-eq per kg eetbaar product). De klimaatimpact is het hoogst bij de boomkor- en sumwingvisserij op tong, schol en tarbot (circa 8 tot 15 kg CO₂-eq per kg) (Snoek et al. 2026). Daarmee ligt de milieu-impact in de consumptiefase voor pelagische en mosselen op het niveau van peulvruchten en eieren, terwijl gebakken tong en schol niet ver onder de milieu-impact van biefstuk liggen. Vis in het algemeen onderscheidt zich van eiwitbronnen van land door omega-3-vetzuren (EPA en DHA), jodium, selenium, vitamine B12 en vitamine D (Hallström et al. 2019; Snoek et al. 2026). Modelstudies laten zien dat vis in een landgebaseerd Nederlands dieet moeilijk vervangbaar is als bron van B12 en EPA/DHA (van Selm et al. 2026).
+
+# 5. Advies
+
+**Hoofdadvies.** Wij adviseren het Noordzeeoverleg om de voedseltransitie te verbreden met een transitie van voedsel uit zee, en daartoe een verdiepend vervolgonderzoek te laten uitvoeren als onderdeel van de gezamenlijke feitenbasis van het Noordzeeoverleg. Dat onderzoek zou zich richten op vijf samenhangende vragen:
+
+a. **Stromen en zelfvoorziening.** Hoe verhouden vangst, kweek, verwerking, handel en consumptie zich per soort? Welk deel van de voedingsrichtlijn en van de behoefte aan EPA/DHA kan realistisch uit eigen Noordzee productie worden gedekt, en hoe verhoudt dit zich tot de Europese ambitie om minder afhankelijk te zijn van import?
+b. **Integrale vergelijking van zee en land.** Wat zijn voedingswaarde en milieu-impact van voedsel uit zee en van eiwitbronnen van land, beoordeeld binnen één Nederlands kader? Dat vraagt om een geharmoniseerde methodiek (systeemgrenzen, allocatie) en het meenemen van alle effecten (zie ook V2.4 en V2.5 van de Uitvoeringsagenda).
+c. **Benutting van pelagische vis.** Welke mogelijkheden zijn er om pelagische soorten een grotere plaats te geven in het Nederlandse voedingspatroon, bijvoorbeeld via verwerking, productontwikkeling en vermarkting? Dit kan aansluiten bij actie V3.3 van de Uitvoeringsagenda.
+d. **Perspectief van aquacultuur.** Welke ruimte is er voor de groei van mosselkweek, bijvoorbeeld via verwerking, productontwikkeling en vermarkting, mede in relatie tot afzetmarkt en ecologische draagkracht?
+e. **Vertaling naar ruimtelijke afwegingen.** Hoe kan de voedselopbrengst van een gebied (hoeveelheid, kwaliteit en milieu-impact) een plaats krijgen in de integrale afwegingen van het Noordzeeoverleg, naast energie en natuur?
+
+Wij bevelen aan om bij de uitwerking ook partijen uit de verwerkende keten, de handel en het voedings- en gezondheidsbeleid te betrekken, zodat ook de consumptiekant van het voedselsysteem vertegenwoordigd is.
+
+# Bronnen
+
+## Beleidsdocumenten en literatuur
+
+Hallström, E., K. Bergman, K. Mifflin, R. Parker, P. Tyedmers, M. Troell & F. Ziegler (2019). Combined climate and nutritional performance of seafoods. Journal of Cleaner Production 230: 402–411.
+
+Hilborn, R., J. Banobi, S.J. Hall, T. Pucylowski & T.E. Walsworth (2018). The environmental cost of animal source foods. Frontiers in Ecology and the Environment 16(6): 329–335.
+
+Huntington, T. & R. Cappell (2026). Assessing the impact of seafood imports on EU self-sufficiency. Brussel, Europees Parlement, Policy Department for Regional Development, Agriculture and Fisheries.
+
+LNV (2024). Voedsel uit zee en grote wateren. Visie voor voedselwinning op weg naar 2050. Den Haag, Ministerie van Landbouw, Natuur en Voedselkwaliteit.
+
+LVVN (2026). Uitvoeringsagenda Visie op voedsel uit zee en grote wateren. Samen aan de slag! Den Haag, Ministerie van Landbouw, Visserij, Voedselzekerheid en Natuur.
+
+Nederlandse Vissersbond, VisNed, NetVISwerk & Noordelijke Visserij Alliantie (2025). Als het getij verloopt, verzet men de bakens. Visie en transitie duurzame Nederlandse kottervisserij (vierde aanzet, versie 8).
+
+OFL (2020). Het Akkoord voor de Noordzee. Den Haag, Overlegorgaan Fysieke Leefomgeving.
+
+Snoek, J., G. Hoekstra, M. Poelman, Q. Bonekamp, S. Cicek, A. Pulskens, J. Tummers, A. Klok, R. Helmes, E. Georgiev, R. Vellinga, M. Garcia Valicente & L. Temme (2026). Klimaatimpact en voedingswaarde van voedsel uit zee. Wageningen, Wageningen Social & Economic Research, rapport 2026-033.
+
+STECF (2025). The 2025 Annual Economic Report on the EU Fishing Fleet (STECF 25-03 & 25-07). Luxemburg, Publications Office of the European Union.
+
+van Selm, B., C.E. van Middelaar, O. van Hal, S.J. Oosting, R. Hijbeek, M.K. van Ittersum & I.J.M. de Boer (2026). Limited net-export capacity undermines the Netherlands' 'feeding the world' narrative. Nature Food. https://doi.org/10.1038/s43016-026-01369-2
+
+Voedingscentrum (2023). Richtlijnen Schijf van Vijf: aanbeveling van eenmaal per week vis (circa 100 gram). Den Haag, Voedingscentrum.
+
+Willett, W., J. Rockström, B. Loken et al. (2019). Food in the Anthropocene: the EAT–Lancet Commission on healthy diets from sustainable food systems. The Lancet 393(10170): 447–492.
+
+## Gegevensbronnen
+
+Agrimatie (Wageningen Economic Research). Productie mosselen en oesters, gewicht per jaar (bestand Agrimatie_mosselen_en_oesters.xlsx).
+
+FAO (1989). Yield and nutritional value of the commercially more important fish species. FAO Fisheries Technical Paper 309. Rome, Food and Agriculture Organization of the United Nations. http://www.fao.org/3/T0219E/T0219E01.htm
+
+PEFCR (2025). Product Environmental Footprint Category Rules (PEFCR) for Unprocessed Marine Fish Products, gebruikt voor de verliesfactoren in distributie, detailhandel en consumptie.
+
+STECF Annual Economic Report 2025, EU Fleet Economic and Transversal data, fleet segment level: aanvoer in levend gewicht (totwghtlandg) en aanvoerwaarde (totvallandg) per land, jaar, gebied en soort (bestand STECF_25 07_EU Fleet Economic and Transversal data_fleet segment level.xlsx).
+
+Visfederatie Markttool. Import en export van visproducten per productomschrijving ("products") en per partnerland ("partners"), 2018–2024.
+
+Visfederatie (2026). Kerncijfers. https://visfederatie.nl/kerncijfers/
+
+Waterman, J.J. (2021). Torry Advisory Note No. 17: Measures, stowage rates and yields of fishery products. Torry Research Station [Electronic version by SIFAR-FAO, 2000]. https://www.fao.org/4/x5898e/x5898e00.htm
+
+\newpage
+
+# Bijlage. Onderbouwing van de figuren
+
+Deze bijlage beschrijft per figuur de gebruikte gegevensbronnen, de bewerkingen en de belangrijkste aannames en beperkingen. De analyses zijn uitgevoerd in R (tidyverse) in het script Advies_Voedsel_uit_Zee_NZO.Rmd, waarmee ook dit document is gemaakt. De cijfers zijn bedoeld om de omvang en richting van stromen zichtbaar te maken; ze vormen geen sluitende massabalans.
+
+| Figuur | Gegevensbron | Periode | Gebied | Eenheid |
+|---|---|---|---|---|
+| 1. Vangst per soort | STECF AER 2025 | 2008–2024 | Noordzee en Oostelijk Kanaal (ICES 27.4.a–c, 27.7.d) | Ton levend gewicht; mln euro (nominaal) |
+| 2. Aanbod en export | STECF AER 2025; Agrimatie; Visfederatie Markttool | 2018–2024 | Aanvoer: Noordoost-Atlantische Oceaan (FAO 27); handel: alle herkomsten en bestemmingen | Duizend ton levend gewicht / heelvisequivalent |
+| 3. Productie en consumptie | STECF AER 2025; Visfederatie 2026; Waterman (2021); FAO (1989); PEFCR (2025) | 2023 | Productie: FAO 27; consumptie: Nederland | Gram per persoon per week |
+
+## Algemene uitgangspunten
+
+**Nederlandse visserij.** Alle aanvoer van Nederlands gevlagde vaartuigen (AER-landcode NLD), ongeacht de haven van aanlanding. Buitenlands gevlagde vaartuigen met Nederlandse eigenaren of bemanning vallen buiten de analyse.
+
+**Gebiedsafbakening.** De AER registreert aanvoer per ICES-divisie. „Noordzee en Kanaal" omvat de divisies 27.4.a (noordelijke Noordzee), 27.4.b (centrale Noordzee), 27.4.c (zuidelijke Noordzee) en 27.7.d (Oostelijk Kanaal). Dat is ruimer dan het Nederlandse deel van de Noordzee: een uitsplitsing naar EEZ is in de AER niet beschikbaar. Skagerrak en Kattegat (27.3.a), die in de „Greater North Sea"-benadering van OSPAR en ICES wel meetellen, zijn hier niet meegenomen. Overige aanvoer is beperkt tot FAO-gebied 27 (Noordoost-Atlantische Oceaan).
+
+**Soortindeling.** FAO-soortcodes zijn vertaald naar Nederlandse namen en ingedeeld in visserijgroepen (platvis, rondvis, pelagische vis, garnalen, schaal- en schelpdieren, inktvissen e.d.). In figuren met veel soorten worden de 15 belangrijkste soorten afzonderlijk getoond; de overige soorten vormen de categorie „Overig".
+
+## Figuur 1. Nederlandse vangsten in de Noordzee en het Kanaal
+
+**Bron en bewerking.** De aanvoer in levend gewicht (variabele totwghtlandg) en de aanvoerwaarde (totvallandg) uit de AER zijn voor Nederland opgeteld over alle vlootsegmenten, per jaar, ICES-divisie en soort, en vervolgens gefilterd op de vier divisies van de Noordzee en het Kanaal. De top 15 soorten is bepaald op basis van de cumulatieve aanvoerwaarde over de hele periode. Daardoor gebruiken de vier panelen dezelfde soorten en dezelfde legenda. De procentuele panelen tonen het aandeel van elke soort in het jaartotaal.
+
+**Aannames en beperkingen.** De aanvoerwaarde is in nominale euro's, zonder correctie voor inflatie. Ook het aandeel van de Noordzee en het Kanaal in de totale Nederlandse aanvoer (circa 60 tot 65% in recente jaren) volgt uit de AER. Omdat de divisies ook buitenlandse wateren omvatten, kan uit deze figuur niet worden afgeleid welk deel van de vangst uit het Nederlandse deel van de Noordzee komt.
+
+## Figuur 2. Aanbod (aanvoer, kweek en import) en export
+
+**Bronnen.** De aanvoer is de totale Nederlandse aanvoer uit FAO-gebied 27 volgens de AER (alle soorten en gebieden). De kweek bestaat uit de productie van mosselen volgens Agrimatie (variabele „Gewicht", omgerekend naar ton). Import en export zijn ontleend aan de product downloads van de Visfederatie Markttool voor 2018–2024. De eenheid wordt per bestand uit de filterregel gelezen (UnitMVO) en is omgerekend van kilogram naar ton.
+
+**Bewerking.** Het totale aanbod is gedefinieerd als aanvoer + kweek + import. Het percentage in de figuur is het aandeel van de eigen aanvoer in dat aanbod. De zwarte streep markeert het punt waarop de export gelijk zou zijn aan het totale aanbod. Het verschil tussen aanbod en export is een indicatie van wat er in Nederland „achterblijft". Dat is geen consumptiecijfer, maar een combinatie van binnenlandse consumptie, verwerkingsverliezen (bijvoorbeeld bij het fileren) en niet-geregistreerde voorraadmutaties.
+
+**Aannames en beperkingen.** Handelsgewichten zijn behandeld als vergelijkbaar met levend gewicht (heelvisequivalent). Omrekenfactoren van product- naar heelvisgewicht verschillen per product en zijn een bron van onzekerheid. Aanvoer van Nederlandse vaartuigen in buitenlandse havens telt mee als aanvoer, terwijl aanvoer van buitenlandse vaartuigen in Nederlandse havens als import wordt geregistreerd. Ingevoerde vis die na verwerking weer wordt uitgevoerd, telt zowel bij de import als bij de export mee. In 2018 en 2019 is de export groter dan het berekende aanbod. Dat wijst op verschillen in omrekenfactoren, voorraadmutaties of registratie tussen de bronnen.
+
+**Koppeling van handelsgegevens aan soorten.** De Markttool bevat geen soortcode, alleen een vrije productomschrijving. Soorten zijn daarom herkend via trefwoorden (bijvoorbeeld „blue whiting", „herring", „salmon"). Specifieke termen gaan voor generieke termen, en soorten die in een „excl."-clausule worden genoemd, tellen niet mee. Producten zonder herkenbare soort vallen in de categorie „Overig / onbekend", die qua volume aanzienlijk is. Voor Figuur 2 zelf is deze koppeling niet nodig, omdat daar alleen totalen worden getoond. Voor een uitsplitsing per soort is de koppeling wel bepalend.
+
+## Figuur 3. Productie en consumptie per persoon per week
+
+**Productie.** De productie bestaat uit de top 15 soorten van de Nederlandse aanvoer van vis en schaal- en schelpdieren uit FAO-gebied 27 volgens de AER, inclusief alle soorten en vangstgebieden. De top 15 soorten is bepaald op basis van de cumulatieve aanvoerwaarde in 2023. Daarnaast is de Nederlandse kweekproductie van mosselen en oesters in 2023 meegenomen, op basis van gegevens van Agrimatie. De aanvoer en kweekproductie zijn omgerekend naar gram per inwoner per week, op basis van een Nederlandse bevolking van 17,9 miljoen inwoners in 2023. De productie is gecorrigeerd voor het niet-eetbare gedeelte, op basis van Waterman (2021) en FAO (1989), en voor verliezen tijdens distributie, detailhandel en consumptie, op basis van de PEFCR (2025). De weergegeven productie is daarmee een schatting van de hoeveelheid eetbaar product die na correctie voor deze verliezen beschikbaar blijft.
+
+**Consumptie.** De consumptie is gebaseerd op visconsumptiegegevens van de Visfederatie (2026) voor 2023. De hoeveelheden mosselen en oesters zijn gecorrigeerd voor het niet-eetbare gedeelte van de schelp, op basis van Waterman (2021). De totale consumptie in de figuur bedraagt circa 167 gram per persoon per week en ligt daarmee boven de richtlijn van 100 gram vis per week van het Voedingscentrum. Dit betekent niet dat Nederlanders deze hoeveelheid daadwerkelijk consumeren. De consumptiecijfers kunnen betrekking hebben op beschikbaarheid of aankoop en zijn daarmee niet gelijk aan de daadwerkelijk geconsumeerde hoeveelheid. Bovendien is onduidelijk of in de gegevens van de Visfederatie verliezen tijdens consumptie zijn meegenomen.
+
+De productie- en consumptiecijfers zijn omgerekend naar gram per persoon per week. Bij de interpretatie van de vergelijking moet rekening worden gehouden met mogelijke verschillen in de gewichtseenheden en correcties voor eetbare delen en verliezen.
+
+**Referentie.** De stippellijn geeft de richtlijn van het Voedingscentrum (2023) weer: eenmaal per week vis, circa 100 gram.
+
+## Overige cijfers in de tekst
+
+| Gegeven in de tekst | Bron |
+|---|---|
+| Daling van het aantal kotters met ruim 60% tussen 1990 en 2023 | Nederlandse Vissersbond et al. (2025), op basis van WEcR-gegevens; LNV (2024) voor de sanering na de Brexit |
+| Klimaatimpact circa 1 kg CO₂-eq/kg eetbaar product (haring) en circa 8–15 kg CO₂-eq/kg (tong, schol, tarbot met boomkor en SumWing); brandstofverbruik, massa-allocatie, 2019–2023 | Snoek et al. (2026) |
+| Klimaatimpact in de consumptiefase vergeleken met peulvruchten, eieren en biefstuk | Snoek et al. (2026) |
+| Voedingsstoffen die vis onderscheiden van eiwitbronnen van land | Hallström et al. (2019); Snoek et al. (2026) |
+| Vis moeilijk vervangbaar als bron van B12 en EPA/DHA in een land-efficiënt dieet | van Selm et al. (2026) |
