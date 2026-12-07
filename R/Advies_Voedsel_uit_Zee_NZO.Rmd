@@ -297,8 +297,8 @@ plot_stack <- function(df_plot, metric_col, y_label, title_txt, pct = FALSE) {
 # Productie 2023: top-15 soorten van de NL-aanvoer (alle gebieden), plus kweek
 # van mosselen en oesters, omgerekend naar eetbaar product per persoon per week.
 productie <- aer_nl_all |>
-  prepare_topn_species_combined(rank_by = "live_weight_t") |>
   filter(year == 2023) |>
+  prepare_topn_species_combined(rank_by = "live_weight_t") |>  
   group_by(species_code = species_code_plot, species_label) |>
   summarise(value = sum(live_weight_t), .groups = "drop") |>
   left_join(soort_lookup |> select(species_code, soort_nl, groep), by = "species_code") |>
