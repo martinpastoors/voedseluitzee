@@ -1,7 +1,7 @@
 ---
 title: "Voedsel uit zee in het Nederlandse voedselsysteem"
 subtitle: "Agenderend WKC advies aan het Noordzeeoverleg"
-date: "29 november 2026"
+date: "`r format(Sys.Date(), '%e %B %Y')`"
 output:
   word_document:
     reference_docx: "../report_template.dotx"
@@ -222,7 +222,7 @@ stopifnot(nrow(markttool) > 0)
 
 # --- Consumptie (Visfederatie 2026) en eetbaar deel per soort -----------------
 consumptie <- read_excel(consumption_file) |>
-  select(Soort, Groep, Type, `Availability per capita (g/week)`)
+  dplyr::select(Soort, Groep, Type, `Availability per capita (g/week)`)
 
 nutr_all <- read_excel(nutr_file, sheet = "data_r") |> clean_names()
 ```
@@ -235,7 +235,7 @@ prepare_topn_species_combined <- function(df, top_n = top_n_species,
   rank_by <- match.arg(rank_by)
 
   df <- df |>
-    left_join(soort_lookup |> select(species_code, soort_nl, groep), by = "species_code") |>
+    left_join(soort_lookup |> dplyr::select(species_code, soort_nl, groep), by = "species_code") |>
     mutate(
       soort_naam  = coalesce(soort_nl, species_name),
       soort_label = paste0(soort_naam, " (", species_code, ")"),
@@ -301,13 +301,18 @@ productie <- aer_nl_all |>
   prepare_topn_species_combined(rank_by = "live_weight_t") |>  
   group_by(species_code = species_code_plot, species_label) |>
   summarise(value = sum(live_weight_t), .groups = "drop") |>
-  left_join(soort_lookup |> select(species_code, soort_nl, groep), by = "species_code") |>
+  
+  # add the soort_lookup
+  left_join(soort_lookup |> dplyr::select(species_code, soort_nl, groep), 
+            by = "species_code") |>
   rename(species_name_nl = soort_nl) |>
   add_row(species_code = "MOS", species_label = "Mosselen (MOS)",
           species_name_nl = "Mosselen", groep = "Schaaldieren", value = kweek_mosselen_2023) |>
   add_row(species_code = "OES", species_label = "Oesters (OES)",
           species_name_nl = "Oesters",  groep = "Schaaldieren", value = kweek_oesters_2023) |>
-  left_join(nutr_all |> select(species_name_nl, groep, yield),
+  
+  # add the nutr_all information
+  left_join(nutr_all |> dplyr::select(species_name_nl, groep, yield),
             by = c("species_name_nl", "groep")) |>
   filter(!is.na(species_name_nl)) |>
   mutate(
@@ -317,7 +322,7 @@ productie <- aer_nl_all |>
     Type   = "prod"
   ) |>
   rename(Soort = species_name_nl, Groep = groep, `Availability per capita (g/week)` = g_week) |>
-  select(Soort, Groep, Type, `Availability per capita (g/week)`)
+  dplyr::select(Soort, Groep, Type, `Availability per capita (g/week)`)
 
 prod_cons <- bind_rows(consumptie, productie) |>
   rename(type = Type, soort = Soort, g = `Availability per capita (g/week)`) |>
